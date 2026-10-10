@@ -1,0 +1,23 @@
+{
+  "assureur": {
+    "valeur": "Generali",
+    "confiance": 1.0
+  },
+  "type_contrat": {
+    "valeur": "Voyage international",
+    "confiance": 1.0
+  },
+  "zone": {
+    "valeur": "Amerique du Nord",
+    "confiance": 1.0
+  },
+  "date_debut": {
+    "valeur": "10/07/2026",
+    "confiance": 1.0
+  },
+  "date_fin": {
+    "valeur": "10/08/2026",
+    "confiance": 1.0
+  },
+  "garanties": []
+}

@@ -1,0 +1,23 @@
+{
+  "assureur": {
+    "valeur": "MAIF",
+    "confiance": 1.0
+  },
+  "type_contrat": {
+    "valeur": "Multirisque voyage",
+    "confiance": 1.0
+  },
+  "zone": {
+    "valeur": "Afrique",
+    "confiance": 1.0
+  },
+  "date_debut": {
+    "valeur": "01/06/2026",
+    "confiance": 1.0
+  },
+  "date_fin": {
+    "valeur": "30/06/2026",
+    "confiance": 1.0
+  },
+  "garanties": []
+}

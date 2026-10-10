@@ -1,0 +1,38 @@
+[project]
+name = "insurance-guarantee-parser"
+version = "0.1.0"
+description = "MyBakup - Insurance Guarantee Parser (P1)"
+requires-python = ">=3.11"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "src/ui/*",
+    "src/api/routes/upload.py",
+    "src/extraction/llm_extractor.py",
+    "src/extraction/prompts.py",
+    "*/__init__.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+    "pragma: no cover",
+]
+show_missing = true

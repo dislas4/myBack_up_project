@@ -1,0 +1,23 @@
+{
+  "assureur": {
+    "valeur": "Groupama",
+    "confiance": 1.0
+  },
+  "type_contrat": {
+    "valeur": "Voyage",
+    "confiance": 1.0
+  },
+  "zone": {
+    "valeur": "Asie",
+    "confiance": 1.0
+  },
+  "date_debut": {
+    "valeur": "01/09/2026",
+    "confiance": 1.0
+  },
+  "date_fin": {
+    "valeur": "30/09/2026",
+    "confiance": 1.0
+  },
+  "garanties": []
+}

@@ -1,0 +1,43 @@
+﻿# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Env / Secrets ---
+.env
+*.env
+!.env.example
+
+# --- Data (RGPD) ---
+data/raw/*
+data/processed/*
+data/synthetic/*.pdf
+data/synthetic/*.png
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/synthetic/.gitkeep
+!data/test_set/.gitkeep
+
+# --- Tests / Coverage ---
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+*.cover
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Streamlit ---
+.streamlit/secrets.toml
+
+# --- Logs ---
+*.log
+logs/

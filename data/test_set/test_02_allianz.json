@@ -1,0 +1,23 @@
+{
+  "assureur": {
+    "valeur": "Allianz Travel",
+    "confiance": 1.0
+  },
+  "type_contrat": {
+    "valeur": "Assistance rapatriement",
+    "confiance": 1.0
+  },
+  "zone": {
+    "valeur": "Europe",
+    "confiance": 1.0
+  },
+  "date_debut": {
+    "valeur": "15/03/2026",
+    "confiance": 1.0
+  },
+  "date_fin": {
+    "valeur": "15/03/2027",
+    "confiance": 1.0
+  },
+  "garanties": []
+}
