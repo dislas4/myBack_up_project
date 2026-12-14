@@ -1,0 +1,695 @@
+<div class="app-layout">
+  <!-- EN-TÊTE PRINCIPAL -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo">
+        <span class="logo-icon">🛡️</span>
+      </div>
+      <div>
+        <h1 class="brand-title">ASSUREVER <span class="brand-sub">× MYBAKUP</span></h1>
+        <p class="brand-desc">Interface de Contrôle & Formulaire d'Extraction OCR des Contrats</p>
+      </div>
+    </div>
+
+    <!-- STATS RAPIDES -->
+    <div class="header-stats">
+      <div class="stat-pill">
+        <span class="stat-val">{{ stats().total }}</span>
+        <span class="stat-lbl">Documents</span>
+      </div>
+      <div class="stat-pill stat-pill-green">
+        <span class="stat-val">{{ stats().actifs }}</span>
+        <span class="stat-lbl">Actifs</span>
+      </div>
+      <div class="stat-pill stat-pill-amber">
+        <span class="stat-val">{{ stats().modifies }}</span>
+        <span class="stat-lbl">Modifiés</span>
+      </div>
+      <div class="stat-pill stat-pill-red">
+        <span class="stat-val">{{ stats().annules }}</span>
+        <span class="stat-lbl">Annulés</span>
+      </div>
+    </div>
+
+    <!-- ACTIONS GLOBALES -->
+    <div class="header-actions">
+      <button class="btn btn-secondary btn-icon" (click)="refreshDocuments(true)" title="Recharger les documents depuis le dossier">
+        <span>🔄 Actualiser</span>
+      </button>
+      <label class="btn btn-secondary btn-icon" title="Importer un ou plusieurs contrats (PDF, Word ou image) pour analyse OCR immédiate">
+        <span>📷 Scanner / Importer</span>
+        <input type="file" (change)="onFileSelected($event)" accept=".docx,.pdf,.png,.jpg,.jpeg,.tiff,.bmp" multiple style="display:none">
+      </label>
+      <button class="btn btn-outline btn-icon" (click)="syncAllToDatabase()" title="Synchroniser et enregistrer tous les contrats dans la base SQL Server">
+        <span>🗄️ Sync Base SQL</span>
+      </button>
+      <button class="btn btn-secondary btn-icon" (click)="createNewDocument()" title="Ajouter un nouveau dossier vierge">
+        <span>➕ Nouveau Contrat</span>
+      </button>
+      <button class="btn btn-primary btn-icon" (click)="saveForm()" title="Enregistrer ce contrat dans la base de données SQL Server">
+        <span>💾 Enregistrer</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENU PRINCIPAL : SIDEBAR + FORMULAIRE -->
+  <div class="app-body">
+    
+    <!-- BARRE LATÉRALE : LISTE DES DOCUMENTS EXTRAITS -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input 
+            type="text" 
+            [(ngModel)]="searchQuery" 
+            placeholder="Rechercher par nom, réf, destination..." 
+            class="search-input"
+          />
+        </div>
+
+        <!-- FILTRES PAR STATUT -->
+        <div class="filter-chips">
+          <button 
+            class="chip" 
+            [class.active]="statusFilter() === 'ALL'" 
+            (click)="statusFilter.set('ALL')">
+            Tous ({{ stats().total }})
+          </button>
+          <button 
+            class="chip chip-green" 
+            [class.active]="statusFilter() === 'ACTIF'" 
+            (click)="statusFilter.set('ACTIF')">
+            Actifs ({{ stats().actifs }})
+          </button>
+          <button 
+            class="chip chip-amber" 
+            [class.active]="statusFilter() === 'MODIFIE'" 
+            (click)="statusFilter.set('MODIFIE')">
+            Modifiés ({{ stats().modifies }})
+          </button>
+          <button 
+            class="chip chip-red" 
+            [class.active]="statusFilter() === 'ANNULE'" 
+            (click)="statusFilter.set('ANNULE')">
+            Annulés ({{ stats().annules }})
+          </button>
+          <button 
+            class="chip chip-orange" 
+            [class.active]="statusFilter() === 'ALERTE'" 
+            (click)="statusFilter.set('ALERTE')">
+            ⚠️ Alertes ({{ stats().alertes }})
+          </button>
+        </div>
+      </div>
+
+      <!-- LISTE DES CARTES DE DOCUMENTS -->
+      <div class="doc-list">
+        @for (doc of filteredDocuments(); track doc.id) {
+          <div 
+            class="doc-card" 
+            [class.selected]="doc.id === selectedDocId()"
+            (click)="selectDocument(doc.id)">
+            
+            <div class="doc-card-top">
+              <span class="doc-badge-id">Doc {{ doc.id }}</span>
+              <span 
+                class="score-pill"
+                [class.score-pill-high]="(doc.confidence_score || 100) >= 98"
+                [class.score-pill-med]="(doc.confidence_score || 100) < 98 && (doc.confidence_score || 100) >= 85"
+                [class.score-pill-low]="(doc.confidence_score || 100) < 85">
+                {{ (doc.confidence_score || 100).toFixed(0) }}%
+              </span>
+              <span 
+                class="status-tag"
+                [class.tag-actif]="(doc.contract.statutContrat || '').toLowerCase().includes('actif')"
+                [class.tag-annule]="(doc.contract.statutContrat || '').toLowerCase().includes('annulé') || (doc.contract.statutContrat || '').toLowerCase().includes('résilié')"
+                [class.tag-modifie]="(doc.contract.statutContrat || '').toLowerCase().includes('modifié')">
+                {{ doc.contract.statutContrat || 'Inconnu' }}
+              </span>
+              <button 
+                class="btn-card-delete" 
+                (click)="$event.stopPropagation(); deleteDocumentById(doc.id, doc.filename, doc.contract.referenceContrat)" 
+                title="Supprimer ce contrat (SQL Server et disque)">
+                🗑️
+              </button>
+            </div>
+
+            <div class="doc-card-title">
+              {{ doc.docTitle.replace('ASSUREVER × MYBAKUP', '').replace('Document d’assurance n° ' + doc.id + ' : ', '') }}
+            </div>
+
+            <div class="doc-card-meta">
+              <div class="meta-row">
+                <span class="meta-label">Réf:</span>
+                <span class="meta-value">{{ doc.contract.referenceContrat || 'N/A' }}</span>
+              </div>
+              <div class="meta-row">
+                <span class="meta-label">Assuré:</span>
+                <span class="meta-value">
+                  {{ doc.travelers[0]?.prenom }} {{ doc.travelers[0]?.nom }}
+                  @if (doc.travelers.length > 1) {
+                    <span class="badge-count">+{{ doc.travelers.length - 1 }}</span>
+                  }
+                </span>
+              </div>
+              <div class="meta-row">
+                <span class="meta-label">Dest:</span>
+                <span class="meta-value text-destination">{{ doc.trip.destination || 'N/A' }}</span>
+              </div>
+            </div>
+
+            <!-- BADGES D'ALERTE SPÉCIFIQUES -->
+            @if (doc.filename.includes('06_Email_manquant')) {
+              <div class="mini-alert alert-danger">⚠️ E-mail manquant</div>
+            }
+            @if (doc.filename.includes('07_Email_errone')) {
+              <div class="mini-alert alert-danger">❌ Format e-mail invalide</div>
+            }
+            @if (doc.filename.includes('02_Message_recu_en_double')) {
+              <div class="mini-alert alert-info">🔄 Doublon notifié (ignoré)</div>
+            }
+            @if (doc.filename.includes('05_Contrat_familial')) {
+              <div class="mini-alert alert-purple">👨‍👩‍👧‍👦 Famille (4 bénéficiaires)</div>
+            }
+            @if (doc.filename.includes('10_Voyage_affaires')) {
+              <div class="mini-alert alert-purple">⭐ Formule Premium</div>
+            }
+          </div>
+        } @empty {
+          <div class="empty-state">
+            <p>Aucun document ne correspond à votre filtre.</p>
+          </div>
+        }
+      </div>
+    </aside>
+
+    <!-- FORMULAIRE D'ÉDITION CENTRAL -->
+    <main class="main-content">
+      @if (currentDocument(); as doc) {
+        
+        <!-- BANDEAU DU DOCUMENT EN COURS -->
+        <div class="doc-banner">
+          <div class="doc-banner-info">
+            <div class="doc-banner-meta-row">
+              <span class="doc-banner-tag">Document n° {{ doc.id }} &bull; {{ doc.filename }}</span>
+              <span 
+                class="banner-conf-badge"
+                [class.conf-high]="(doc.confidence_score || 100) >= 98"
+                [class.conf-med]="(doc.confidence_score || 100) < 98 && (doc.confidence_score || 100) >= 85"
+                [class.conf-low]="(doc.confidence_score || 100) < 85">
+                📊 Score de Confiance OCR : {{ (doc.confidence_score || 100).toFixed(1) }}% 
+                [{{ (doc.confidence_score || 100) >= 98 ? 'EXCELLENT' : ((doc.confidence_score || 100) >= 85 ? 'BON' : 'ATTENTION REQUISE') }}]
+              </span>
+            </div>
+            <h2 class="doc-banner-title">{{ doc.docTitle }}</h2>
+            <p class="doc-banner-sub">{{ doc.caseTested }}</p>
+          </div>
+
+          <div class="doc-banner-actions">
+            <button class="btn btn-outline" (click)="exportJson()" title="Télécharger les données en JSON">
+              📤 Exporter JSON
+            </button>
+            <button class="btn btn-outline" (click)="downloadExcel()" title="Classeur Excel complet">
+              📊 Classeur Excel
+            </button>
+            <button class="btn btn-primary" (click)="saveForm()">
+              💾 Enregistrer les modifications
+            </button>
+            <button class="btn btn-danger" (click)="deleteCurrentDocument()" title="Supprimer ce contrat et toutes ses données dans la base SQL Server">
+              🗑️ Supprimer le Contrat
+            </button>
+          </div>
+        </div>
+
+        <!-- ALERTE CONTEXTUELLE DE GESTION -->
+        @if (getDocumentAlert(); as alert) {
+          <div class="alert-box" [class]="'alert-' + alert.type">
+            <div class="alert-icon">
+              @if (alert.type === 'danger') { ⚠️ }
+              @if (alert.type === 'warning') { 🔔 }
+              @if (alert.type === 'info') { ℹ️ }
+              @if (alert.type === 'success') { ✅ }
+            </div>
+            <div class="alert-text">
+              <strong class="alert-heading">{{ alert.title }}</strong>
+              <p class="alert-desc">{{ alert.message }}</p>
+            </div>
+          </div>
+        }
+
+        <!-- BARRE D'ONGLETS DU FORMULAIRE -->
+        <nav class="form-tabs">
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab() === 'contrat'" 
+            (click)="setTab('contrat')">
+            <span class="tab-icon">📋</span>
+            <span>Contrat & Couverture</span>
+          </button>
+          
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab() === 'voyageurs'" 
+            (click)="setTab('voyageurs')">
+            <span class="tab-icon">👥</span>
+            <span>Voyageurs & Bénéficiaires</span>
+            <span class="tab-badge">{{ doc.travelers.length }}</span>
+          </button>
+          
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab() === 'voyage'" 
+            (click)="setTab('voyage')">
+            <span class="tab-icon">✈️</span>
+            <span>Détails du Voyage</span>
+          </button>
+          
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab() === 'services'" 
+            (click)="setTab('services')">
+            <span class="tab-icon">🛡️</span>
+            <span>Services MyBakup</span>
+          </button>
+          
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab() === 'ocr'" 
+            (click)="setTab('ocr')">
+            <span class="tab-icon">🔍</span>
+            <span>Métadonnées & OCR Brut</span>
+          </button>
+        </nav>
+
+        <!-- CORPS DU FORMULAIRE SELON L'ONGLET SÉLECTIONNÉ -->
+        <div class="form-card">
+          
+          <!-- ONGLET 1 : CONTRAT & COUVERTURE -->
+          @if (activeTab() === 'contrat') {
+            <div class="tab-pane">
+              <div class="section-title-row">
+                <h3 class="section-title">Informations Générales du Contrat</h3>
+                <span class="section-subtitle">Champs extraits automatiquement par le modèle OCR</span>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label">Partenaire Émetteur</label>
+                  <input type="text" [(ngModel)]="doc.contract.partenaire" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Référence Contrat</label>
+                  <input type="text" [(ngModel)]="doc.contract.referenceContrat" class="form-control font-mono font-bold" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Référence Dossier</label>
+                  <input type="text" [(ngModel)]="doc.contract.referenceDossier" class="form-control font-mono" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Date de Souscription</label>
+                  <input type="text" [(ngModel)]="doc.contract.dateSouscription" class="form-control" placeholder="JJ/MM/AAAA" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Statut du Contrat</label>
+                  <select [(ngModel)]="doc.contract.statutContrat" class="form-control select-control">
+                    <option value="Actif">Actif</option>
+                    <option value="Modifié">Modifié</option>
+                    <option value="Annulé">Annulé</option>
+                    <option value="Résilié (rétractation)">Résilié (rétractation)</option>
+                    <option value="En attente">En attente</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Produit d'Assurance</label>
+                  <input type="text" [(ngModel)]="doc.contract.produitAssurance" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Formule</label>
+                  <select [(ngModel)]="doc.contract.formule" class="form-control select-control">
+                    <option value="Standard">Standard</option>
+                    <option value="Premium (accompagnement renforcé)">Premium (accompagnement renforcé)</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Nombre de Bénéficiaires</label>
+                  <input type="text" [(ngModel)]="doc.contract.nombreBeneficiaires" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Début de Couverture</label>
+                  <input type="text" [(ngModel)]="doc.contract.debutCouverture" class="form-control" placeholder="JJ/MM/AAAA" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Fin de Couverture</label>
+                  <input type="text" [(ngModel)]="doc.contract.finCouverture" class="form-control" placeholder="JJ/MM/AAAA" />
+                </div>
+              </div>
+
+              <!-- CHAMPS CONDITIONNELS (MODIFICATION, ANNULATION, ETC.) -->
+              @if (doc.contract.nouvellesDatesCouverture || doc.contract.dateModification || doc.contract.dateAnnulation || doc.contract.dateRetractation || doc.contract.codeActivationConcerne) {
+                <div class="conditional-section">
+                  <h4 class="conditional-title">Événements & Données Particulières</h4>
+                  
+                  <div class="form-grid">
+                    @if (doc.contract.dateModification) {
+                      <div class="form-group">
+                        <label class="form-label">Date de la Modification</label>
+                        <input type="text" [(ngModel)]="doc.contract.dateModification" class="form-control" />
+                      </div>
+                    }
+                    @if (doc.contract.anciennesDatesCouverture) {
+                      <div class="form-group">
+                        <label class="form-label">Anciennes Dates</label>
+                        <input type="text" [(ngModel)]="doc.contract.anciennesDatesCouverture" class="form-control" />
+                      </div>
+                    }
+                    @if (doc.contract.nouvellesDatesCouverture) {
+                      <div class="form-group">
+                        <label class="form-label">Nouvelles Dates de Couverture</label>
+                        <input type="text" [(ngModel)]="doc.contract.nouvellesDatesCouverture" class="form-control font-bold" />
+                      </div>
+                    }
+                    @if (doc.contract.dateAnnulation) {
+                      <div class="form-group">
+                        <label class="form-label">Date d'Annulation</label>
+                        <input type="text" [(ngModel)]="doc.contract.dateAnnulation" class="form-control" />
+                      </div>
+                    }
+                    @if (doc.contract.motifAnnulation) {
+                      <div class="form-group">
+                        <label class="form-label">Motif d'Annulation</label>
+                        <input type="text" [(ngModel)]="doc.contract.motifAnnulation" class="form-control" />
+                      </div>
+                    }
+                    @if (doc.contract.dateRetractation) {
+                      <div class="form-group">
+                        <label class="form-label">Date de Rétractation</label>
+                        <input type="text" [(ngModel)]="doc.contract.dateRetractation" class="form-control" />
+                      </div>
+                    }
+                    @if (doc.contract.codeActivationConcerne) {
+                      <div class="form-group">
+                        <label class="form-label">Code d'Activation Démo Concerné</label>
+                        <input type="text" [(ngModel)]="doc.contract.codeActivationConcerne" class="form-control font-mono font-bold" />
+                      </div>
+                    }
+                    @if (doc.contract.expirationCode) {
+                      <div class="form-group">
+                        <label class="form-label">Date d'Expiration du Code</label>
+                        <input type="text" [(ngModel)]="doc.contract.expirationCode" class="form-control" />
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- ONGLET 2 : VOYAGEURS & BÉNÉFICIAIRES (DYNAMIQUE) -->
+          @if (activeTab() === 'voyageurs') {
+            <div class="tab-pane">
+              <div class="section-title-row">
+                <div>
+                  <h3 class="section-title">Voyageurs & Bénéficiaires Assurés</h3>
+                  <span class="section-subtitle">
+                    {{ doc.travelers.length }} personne(s) rattachée(s) à ce contrat
+                  </span>
+                </div>
+                <button class="btn btn-secondary btn-sm" (click)="addTraveler()">
+                  ➕ Ajouter un Bénéficiaire
+                </button>
+              </div>
+
+              <div class="travelers-list">
+                @for (t of doc.travelers; track $index; let idx = $index) {
+                  <div class="traveler-card">
+                    <div class="traveler-card-header">
+                      <div class="traveler-header-left">
+                        <span class="traveler-index">#{{ idx + 1 }}</span>
+                        <span class="traveler-name-preview">
+                          {{ t.civilite }} {{ t.prenom || 'Nouveau' }} {{ t.nom || 'Voyageur' }}
+                        </span>
+                        <span class="badge-role">{{ t.role || 'Bénéficiaire' }}</span>
+                      </div>
+
+                      <div class="traveler-header-right">
+                        @let emailStatus = getEmailStatus(t.email);
+                        <span [class]="'badge-status ' + emailStatus.class">
+                          {{ emailStatus.icon }} {{ emailStatus.label }}
+                        </span>
+
+                        @if (doc.travelers.length > 1) {
+                          <button 
+                            class="btn-icon-danger" 
+                            (click)="removeTraveler(idx)" 
+                            title="Supprimer ce bénéficiaire">
+                            🗑️
+                          </button>
+                        }
+                      </div>
+                    </div>
+
+                    <div class="traveler-form-grid">
+                      <div class="form-group">
+                        <label class="form-label">Civilité</label>
+                        <select [(ngModel)]="t.civilite" class="form-control select-control">
+                          <option value="Madame">Madame</option>
+                          <option value="Monsieur">Monsieur</option>
+                        </select>
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Nom de Famille</label>
+                        <input type="text" [(ngModel)]="t.nom" class="form-control font-bold" />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Prénom</label>
+                        <input type="text" [(ngModel)]="t.prenom" class="form-control font-bold" />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Date de Naissance</label>
+                        <input type="text" [(ngModel)]="t.dateNaissance" class="form-control" placeholder="JJ/MM/AAAA" />
+                      </div>
+
+                      <div class="form-group form-group-email">
+                        <label class="form-label">
+                          Adresse E-mail 
+                          <span class="label-hint">(Crucial pour l'activation MyBakup)</span>
+                        </label>
+                        <input 
+                          type="text" 
+                          [(ngModel)]="t.email" 
+                          class="form-control font-mono" 
+                          [class.input-danger]="!t.email || t.email.includes('@@') || t.email.includes(' ')"
+                          [class.input-warning]="t.email && t.email.includes('+')"
+                        />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Téléphone</label>
+                        <input type="text" [(ngModel)]="t.telephone" class="form-control" />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Pays de Résidence</label>
+                        <input type="text" [(ngModel)]="t.paysResidence" class="form-control" />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Langue Préférée</label>
+                        <input type="text" [(ngModel)]="t.languePreferee" class="form-control" />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Rôle / Qualité</label>
+                        <input type="text" [(ngModel)]="t.role" class="form-control" />
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Identifiant Bénéficiaire</label>
+                        <input type="text" [(ngModel)]="t.identifiantBeneficiaire" class="form-control font-mono" />
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- ONGLET 3 : VOYAGE & DESTINATION -->
+          @if (activeTab() === 'voyage') {
+            <div class="tab-pane">
+              <div class="section-title-row">
+                <h3 class="section-title">Informations sur le Déplacement & Séjour</h3>
+                <span class="section-subtitle">Détails logistiques associés au contrat d'assurance</span>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Destination</label>
+                  <input type="text" [(ngModel)]="doc.trip.destination" class="form-control font-bold text-destination" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Ville d'Arrivée</label>
+                  <input type="text" [(ngModel)]="doc.trip.villeArrivee" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Date de Départ</label>
+                  <input type="text" [(ngModel)]="doc.trip.dateDepart" class="form-control" placeholder="JJ/MM/AAAA" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Date de Retour</label>
+                  <input type="text" [(ngModel)]="doc.trip.dateRetour" class="form-control" placeholder="JJ/MM/AAAA" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Nombre de Voyageurs Assurés</label>
+                  <input type="text" [(ngModel)]="doc.trip.nombreVoyageurs" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Référence Réservation</label>
+                  <input type="text" [(ngModel)]="doc.trip.referenceReservation" class="form-control font-mono" />
+                </div>
+
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Agence Distributrice</label>
+                  <input type="text" [(ngModel)]="doc.trip.agenceDistributrice" class="form-control" />
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- ONGLET 4 : SERVICES MYBAKUP & DROITS -->
+          @if (activeTab() === 'services') {
+            <div class="tab-pane">
+              <div class="section-title-row">
+                <h3 class="section-title">Paramétrage & Accès aux Services MyBakup</h3>
+                <span class="section-subtitle">Conditions d'éligibilité et droits numériques</span>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label">Accès MyBakup Inclus</label>
+                  <select [(ngModel)]="doc.mybakup.accesInclus" class="form-control select-control font-bold">
+                    <option value="Oui">Oui</option>
+                    <option value="Non">Non</option>
+                    <option value="Non (accès à révoquer)">Non (accès à révoquer)</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Frais d'Accès pour le Voyageur</label>
+                  <input type="text" [(ngModel)]="doc.mybakup.fraisAcces" class="form-control font-bold" />
+                </div>
+
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Paiement des Consultations Médicales</label>
+                  <input type="text" [(ngModel)]="doc.mybakup.paiementConsultations" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Activation Automatique Autorisée</label>
+                  <input type="text" [(ngModel)]="doc.mybakup.activationAutomatique" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Invitation au Voyageur</label>
+                  <input type="text" [(ngModel)]="doc.mybakup.invitationVoyageur" class="form-control" />
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- ONGLET 5 : MÉTADONNÉES & OCR BRUT -->
+          @if (activeTab() === 'ocr') {
+            <div class="tab-pane">
+              <div class="section-title-row">
+                <h3 class="section-title">Données Techniques de Test & Trace OCR</h3>
+                <span class="section-subtitle">Détails d'intégration système Assurever x MyBakup</span>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Nom du Fichier Source</label>
+                  <input type="text" [value]="doc.filename" readonly class="form-control font-mono bg-disabled" />
+                </div>
+
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Objet de la Notification E-mail</label>
+                  <input type="text" [(ngModel)]="doc.emailSubject" class="form-control" />
+                </div>
+
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Cas Testé (Description métier)</label>
+                  <textarea [(ngModel)]="doc.caseTested" rows="2" class="form-control"></textarea>
+                </div>
+
+                <div class="form-group form-group-span2">
+                  <label class="form-label">Résultat Attendu côté MyBakup</label>
+                  <textarea [(ngModel)]="doc.expectedResult" rows="3" class="form-control"></textarea>
+                </div>
+              </div>
+
+              <div class="ocr-raw-box">
+                <h4 class="ocr-raw-title">📄 Extraits Textuels Bruts Extraits du Document :</h4>
+                <div class="ocr-raw-content">
+                  @for (line of doc.rawParagraphs; track $index) {
+                    <p class="ocr-line">{{ line }}</p>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+        </div>
+
+        <!-- PIED DE FORMULAIRE (ACTIONS RAPIDES) -->
+        <div class="form-footer">
+          <div class="footer-status">
+            <span>Dossier : <strong>{{ doc.contract.referenceDossier }}</strong></span>
+            <span class="separator">&bull;</span>
+            <span>Contrat : <strong>{{ doc.contract.referenceContrat }}</strong></span>
+          </div>
+
+          <div class="footer-buttons">
+            <button class="btn btn-secondary" (click)="exportJson()">
+              📥 Exporter JSON
+            </button>
+            <button class="btn btn-primary" (click)="saveForm()">
+              💾 Enregistrer les Modifications
+            </button>
+          </div>
+        </div>
+
+      }
+    </main>
+
+  </div>
+
+  <!-- SYSTÈME DE TOAST NOTIFICATION -->
+  @if (toastMessage(); as msg) {
+    <div class="toast" [class]="'toast-' + toastType()">
+      <span class="toast-icon">
+        @if (toastType() === 'success') { ✅ }
+        @if (toastType() === 'info') { ℹ️ }
+        @if (toastType() === 'warning') { ⚠️ }
+      </span>
+      <span class="toast-text">{{ msg }}</span>
+    </div>
+  }
+</div>

@@ -1,0 +1,33 @@
+# Secrets & environnement
+.env
+**/.env
+*.log
+
+# Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+**/.pytest_cache/
+venv/
+.venv/
+
+# Node / Angular
+assurance-ocr-web/node_modules/
+assurance-ocr-web/.angular/
+assurance-ocr-web/dist/
+
+# Dossiers temporaires / corbeille / utilitaires locaux
+.trash/
+powershell.bat
+
+# Rapports générés ETL (les scripts sources suffisent)
+ASSUREVER_ETL/logs/*.log
+ASSUREVER_ETL/output/*.csv
+ASSUREVER_ETL/output/*.xlsx
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

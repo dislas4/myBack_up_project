@@ -1,0 +1,19 @@
+# Environnement et secrets
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs et fichiers générés
+logs/*.log
+output/*.csv
+output/*.xlsx
+
+# IDE et OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.pytest_cache/
